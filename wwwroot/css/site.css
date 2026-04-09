@@ -1,0 +1,37 @@
+:root {
+    --royal-navy: #002D62;
+    --royal-gold: #C5A059;
+}
+
+.auth-card {
+    border-radius: 15px;
+    overflow: hidden;
+}
+
+.auth-header {
+    background: linear-gradient(135deg, var(--royal-navy) 0%, #001f44 100%);
+}
+
+.btn-navy {
+    background-color: var(--royal-navy);
+    color: white;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+}
+
+    .btn-navy:hover {
+        background-color: #001f44;
+        color: white;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        transform: translateY(-1px);
+    }
+
+.form-control {
+    border-radius: 8px;
+    padding: 0.6rem 1rem;
+}
+
+    .form-control:focus {
+        border-color: var(--royal-gold);
+        box-shadow: 0 0 0 0.25rem rgba(197, 160, 89, 0.2);
+    }

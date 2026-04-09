@@ -1,0 +1,269 @@
+﻿@model MVCBankingSystem.Models.Customer
+@using Microsoft.AspNetCore.Http
+
+@{
+    ViewData["Title"] = "Customer Dashboard";
+    // Get list of existing account types to disable buttons for accounts already owned
+    var existingAccounts = Model.BankAccounts?.Select(a => a.AccountType).ToList() ?? new List<string>();
+}
+
+<div class="container mt-4 pb-5">
+    @* --- Header Section with Dynamic Status Badge --- *@
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex align-items-center justify-content-between bg-white p-3 rounded shadow-sm border-start border-4" style="border-color: #002D62 !important;">
+                <div>
+                    <h4 class="mb-0" style="color: #002D62;">Welcome back, @Model.FullName!</h4>
+                    <p class="text-muted small mb-0">Customer ID: #@Model.Id</p>
+                </div>
+                <div>
+                    @if (Model.OnboardingStatus == "NEW" || Model.OnboardingStatus == "REJECTED")
+                    {
+                        <span class="badge bg-secondary p-2 px-3 shadow-sm">
+                            <i class="bi bi-person-plus"></i> KYC: NOT STARTED
+                        </span>
+                    }
+                    else if (Model.OnboardingStatus == "PENDING")
+                    {
+                        <span class="badge bg-warning text-dark p-2 px-3 shadow-sm">
+                            <i class="bi bi-clock-history"></i> KYC: UNDER REVIEW
+                        </span>
+                    }
+                    else if (Model.OnboardingStatus == "KYC_APPROVED")
+                    {
+                        <span class="badge bg-info text-white p-2 px-3 shadow-sm">
+                            <i class="bi bi-check-circle"></i> KYC: APPROVED
+                        </span>
+                    }
+                    else if (Model.OnboardingStatus == "COMPLIANCE_PENDING")
+                    {
+                        <span class="badge bg-primary p-2 px-3 shadow-sm">
+                            <i class="bi bi-shield-lock"></i> COMPLIANCE REVIEW
+                        </span>
+                    }
+                    else if (Model.OnboardingStatus == "ACTIVE")
+                    {
+                        <span class="badge bg-success p-2 px-3 shadow-sm">
+                            <i class="bi bi-shield-check"></i> Account Status: ACTIVE
+                        </span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @* --- Feedback Alerts --- *@
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger shadow-sm border-0">@TempData["Error"]</div>
+    }
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success shadow-sm border-0">@TempData["Success"]</div>
+    }
+
+    <div class="row">
+        @* --- Left Column: Profile Summary --- *@
+        <div class="col-md-4">
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header text-white text-center py-4" style="background-color: #002D62;">
+                    <div class="rounded-circle bg-white d-inline-flex align-items-center justify-content-center mb-2" style="width: 80px; height: 80px; color: #002D62;">
+                        <i class="bi bi-person-fill display-5"></i>
+                    </div>
+                    <h5 class="mb-0">@Model.FullName</h5>
+                    <p class="small text-white-50 mb-0">Verified Profile</p>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="text-muted small d-block">Phone</label>
+                        <span class="fw-bold">@Model.PhoneNumber</span>
+                    </div>
+                    <div class="mb-3">
+                        <label class="text-muted small d-block">Address</label>
+                        <span class="fw-bold small">@Model.Address</span>
+                    </div>
+                    <button class="btn btn-outline-primary btn-sm w-100" data-bs-toggle="modal" data-bs-target="#editProfileModal">
+                        <i class="bi bi-pencil-square"></i> Edit Profile
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @* --- Right Column: Multi-Stage Workflow --- *@
+        <div class="col-md-8">
+            
+            @* STAGE 1: Upload Documents (New or Rejected) *@
+            @if (Model.OnboardingStatus == "NEW" || Model.OnboardingStatus == "REJECTED")
+            {
+                <div class="card shadow-sm border-0 mb-4 border-top border-primary border-4">
+                    <div class="card-body py-4">
+                        <div class="d-flex align-items-center mb-3">
+                            <div class="bg-primary-subtle text-primary p-3 rounded-circle me-3">
+                                <i class="bi bi-file-earmark-arrow-up h3 mb-0"></i>
+                            </div>
+                            <div>
+                                <h5 class="fw-bold mb-0">Step 1: Identity Verification</h5>
+                                <p class="text-muted small mb-0">Please upload your ID Proof to begin onboarding.</p>
+                            </div>
+                        </div>
+                        <form asp-action="UploadKyc" method="post" enctype="multipart/form-data">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="customerId" value="@Model.Id" />
+                            <div class="input-group">
+                                <input type="file" name="kycFile" class="form-control" required />
+                                <button type="submit" class="btn text-white" style="background-color: #002D62;">Upload Document</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            }
+
+            @* STAGE 2: Identity is Verified -> Choose Account Type *@
+            @* We show this if they are KYC_APPROVED or if they are ACTIVE (so they can open a second account) *@
+            @if (Model.OnboardingStatus == "KYC_APPROVED" || Model.OnboardingStatus == "ACTIVE")
+            {
+                <div class="card shadow-sm border-0 mb-4 border-top border-success border-4">
+                    <div class="card-body py-4">
+                        <h5 class="fw-bold mb-3"><i class="bi bi-plus-circle me-2 text-success"></i>Request a New Account</h5>
+                        <p class="text-muted small">Select the account type you wish to open. You can own one of each type.</p>
+                        
+                        <div class="row g-3">
+                            @* Savings Button *@
+                            <div class="col-md-6">
+                                @if (!existingAccounts.Any(a => a.Equals("Saving", StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    <form asp-action="RequestAccount" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="accountType" value="Saving" />
+                                        <input type="hidden" name="customerId" value="@Model.Id" />
+                                        <button type="submit" class="btn btn-outline-primary w-100 py-3">
+                                            <i class="bi bi-piggy-bank h4 d-block"></i> Open Savings Account
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <div class="btn btn-light w-100 py-3 disabled text-muted border">
+                                        <i class="bi bi-check-circle-fill d-block h4 text-success"></i> Savings Account Active
+                                    </div>
+                                }
+                            </div>
+
+                            @* Current Button *@
+                            <div class="col-md-6">
+                                @if (!existingAccounts.Any(a => a.Equals("Current", StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    <form asp-action="RequestAccount" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="accountType" value="Current" />
+                                        <input type="hidden" name="customerId" value="@Model.Id" />
+                                        <button type="submit" class="btn btn-outline-success w-100 py-3">
+                                            <i class="bi bi-wallet2 h4 d-block"></i> Open Current Account
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <div class="btn btn-light w-100 py-3 disabled text-muted border">
+                                        <i class="bi bi-check-circle-fill d-block h4 text-success"></i> Current Account Active
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @* STAGE 3: Waiting Messages *@
+            @if (Model.OnboardingStatus == "PENDING")
+            {
+                <div class="alert alert-warning border-0 shadow-sm mb-4 py-3">
+                    <i class="bi bi-hourglass-split me-2 h5 mb-0"></i> 
+                    <span>Our KYC Officer is currently verifying your identity documents. Please check back later.</span>
+                </div>
+            }
+            @if (Model.OnboardingStatus == "COMPLIANCE_PENDING")
+            {
+                <div class="alert alert-info border-0 shadow-sm mb-4 py-3">
+                    <i class="bi bi-shield-lock-fill me-2 h5 mb-0"></i> 
+                    <span>Your <strong>@Model.PendingAccountType</strong> account request is with the Compliance Officer for final approval.</span>
+                </div>
+            }
+
+            @* --- Final Display: Table of Active Accounts --- *@
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h5 class="mb-0 fw-bold" style="color: #002D62;">My Active Bank Accounts</h5>
+                </div>
+                <div class="card-body">
+                    @if (Model.BankAccounts != null && Model.BankAccounts.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Account Number</th>
+                                        <th>Type</th>
+                                        <th>Balance</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var acc in Model.BankAccounts)
+                                    {
+                                        <tr>
+                                            <td class="fw-bold" style="color: #002D62;">@acc.AccountNumber</td>
+                                            <td><span class="badge bg-light text-dark border">@acc.AccountType</span></td>
+                                            <td class="fw-bold text-success">₹@acc.Balance.ToString("N2")</td>
+                                            <td><span class="badge bg-success-subtle text-success border border-success-subtle px-3">Active</span></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center py-5">
+                            <i class="bi bi-bank display-1 text-light d-block mb-3"></i>
+                            <p class="text-muted mb-0">No active bank accounts found. Complete verification to get started.</p>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* --- Edit Profile Modal --- *@
+<div class="modal fade" id="editProfileModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form asp-action="EditProfile" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header text-white" style="background-color: #002D62;">
+                    <h5 class="modal-title"><i class="bi bi-person-gear"></i> Update Profile</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Full Name</label>
+                        <input type="text" name="newName" class="form-control shadow-sm" value="@Model.FullName" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Phone Number</label>
+                        <input type="text" name="newPhone" class="form-control shadow-sm" value="@Model.PhoneNumber" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Permanent Address</label>
+                        <textarea name="newAddress" class="form-control shadow-sm" rows="3" required>@Model.Address</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn text-white btn-sm px-4" style="background-color: #002D62;">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
